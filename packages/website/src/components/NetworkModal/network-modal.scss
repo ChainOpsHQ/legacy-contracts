@@ -2,16 +2,15 @@
 
 .network-modal {
   @extend %col-nowrap, %frame, %centered-modal;
-  height: 320px;
-  padding: 24px;
+  padding: 24px 24px 36px;
   border-radius: 4px;
 
   &__image {
-    width: 144px;
-    height: 144px;
-    padding: 20px;
-    background-color: $glitter-gray;
-    border-radius: 72px;
+    width: 132px;
+    height: 132px;
+    padding: 16px;
+    background-color: rgba($glitter-gray, 0.75);
+    border-radius: 50%;
     object-fit: contain;
   }
 
@@ -27,7 +26,7 @@
 
   &__title {
     font-family: "Larsseit Medium";
-    font-size: 28px;
+    font-size: 24px;
   }
 
   &__subtitle {
