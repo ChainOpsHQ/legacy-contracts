@@ -1,14 +1,14 @@
 pragma solidity 0.5.10;
 
-import "@openzeppelin/contracts/math/SafeMath.sol";
-import "@openzeppelin/contracts/ownership/Ownable.sol";
-import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import "@openzeppelin/contracts-ethereum-package/contracts/math/SafeMath.sol";
+import "@openzeppelin/contracts-ethereum-package/contracts/ownership/Ownable.sol";
+import "@openzeppelin/contracts-ethereum-package/contracts/token/ERC20/IERC20.sol";
 
 import "./interfaces/IERC1620.sol";
 import "./Types.sol";
 
 /// @title Sablier - Money Streaming Implementation
-/// @author Paul Berg - <paul@sablier.app>
+/// @author Paul Razvan Berg - <paul@sablier.app>
 
 contract Sablier is IERC1620, Ownable {
     using SafeMath for uint256;
@@ -24,7 +24,7 @@ contract Sablier is IERC1620, Ownable {
     modifier onlySenderOrRecipient(uint256 streamId) {
         require(
             msg.sender == streams[streamId].sender || msg.sender == streams[streamId].recipient,
-            "caller is not the stream or the recipient of the stream"
+            "caller is not the sender or the recipient of the stream"
         );
         _;
     }
@@ -35,6 +35,7 @@ contract Sablier is IERC1620, Ownable {
     }
 
     constructor() public {
+        Ownable.initialize(msg.sender);
         nonce = 1;
     }
 
@@ -128,7 +129,11 @@ contract Sablier is IERC1620, Ownable {
         require(IERC20(tokenAddress).transferFrom(sender, address(this), deposit), "token transfer failure");
     }
 
-    function withdraw(uint256 streamId, uint256 amount) external streamExists(streamId) onlyRecipient(streamId) {
+    function withdraw(uint256 streamId, uint256 amount)
+        external
+        streamExists(streamId)
+        onlySenderOrRecipient(streamId)
+    {
         require(amount > 0, "amount is zero");
         Types.Stream memory stream = streams[streamId];
         uint256 balance = balanceOf(streamId, stream.recipient);
@@ -136,11 +141,8 @@ contract Sablier is IERC1620, Ownable {
 
         streams[streamId].balance = streams[streamId].balance.sub(amount);
         emit Withdraw(streamId, stream.recipient, amount);
-
-        // saving gas
         if (streams[streamId].balance == 0) delete streams[streamId];
 
-        // saving gas by checking beforehand
         require(IERC20(stream.tokenAddress).transfer(stream.recipient, amount), "token transfer failure");
     }
 
@@ -150,17 +152,11 @@ contract Sablier is IERC1620, Ownable {
         uint256 recipientAmount = balanceOf(streamId, stream.recipient);
 
         emit Cancel(streamId, stream.sender, stream.recipient, senderAmount, recipientAmount);
-
-        // saving gas
         delete streams[streamId];
 
-        // saving gas by checking beforehand
+        IERC20 token = IERC20(stream.tokenAddress);
         if (recipientAmount > 0)
-            require(
-                IERC20(stream.tokenAddress).transfer(stream.recipient, recipientAmount),
-                "recipient token transfer failure"
-            );
-        if (senderAmount > 0)
-            require(IERC20(stream.tokenAddress).transfer(stream.sender, senderAmount), "sender token transfer failure");
+            require(token.transfer(stream.recipient, recipientAmount), "recipient token transfer failure");
+        if (senderAmount > 0) require(token.transfer(stream.sender, senderAmount), "sender token transfer failure");
     }
 }
