@@ -7,6 +7,7 @@ const truffleAssert = require("truffle-assertions");
 const {
   FIVE_UNITS_CTOKEN,
   STANDARD_RECIPIENT_SHARE,
+  STANDARD_SABLIER_FEE,
   STANDARD_SALARY_CTOKEN,
   STANDARD_SCALE_CTOKEN,
   STANDARD_SENDER_SHARE,
@@ -15,35 +16,45 @@ const {
 } = devConstants;
 
 function shouldBehaveLikeCancelCompoundingStream(alice, bob) {
+  let streamId;
+  const sender = alice;
+  const recipient = bob;
+  const deposit = STANDARD_SALARY_CTOKEN.toString(10);
+  const opts = { from: sender };
   const now = new BigNumber(dayjs().unix());
+  const startTime = now.plus(STANDARD_TIME_OFFSET);
+  const stopTime = startTime.plus(STANDARD_TIME_DELTA);
 
-  describe("when the stream did start but not end", function() {
-    let streamId;
-    const sender = alice;
-    const recipient = bob;
-    const deposit = STANDARD_SALARY_CTOKEN.toString(10);
-    const startTime = now.plus(STANDARD_TIME_OFFSET);
-    const stopTime = startTime.plus(STANDARD_TIME_DELTA);
+  beforeEach(async function() {
+    await this.sablier.updateFee(STANDARD_SABLIER_FEE);
+    await this.sablier.whitelistCToken(this.cToken.address, opts);
+    await this.cToken.approve(this.sablier.address, deposit, opts);
+  });
+
+  describe("when the sender's interest share is not zero and the recipient's interest share is not zero", function() {
     const senderShare = STANDARD_SENDER_SHARE;
     const recipientShare = STANDARD_RECIPIENT_SHARE;
-    const opts = { from: sender };
-    const amount = FIVE_UNITS_CTOKEN;
 
-    describe("when the fee is not 0", function() {
+    beforeEach(async function() {
+      const result = await this.sablier.createCompoundingStream(
+        recipient,
+        deposit,
+        this.cToken.address,
+        startTime,
+        stopTime,
+        senderShare,
+        recipientShare,
+        opts,
+      );
+      streamId = Number(result.logs[0].args.streamId);
+    });
+
+    describe("when the stream did not start", function() {});
+
+    describe("when the stream did start but not end", function() {
+      const amount = FIVE_UNITS_CTOKEN;
+
       beforeEach(async function() {
-        await this.sablier.whitelistCToken(this.cToken.address, opts);
-        await this.cToken.approve(this.sablier.address, deposit, opts);
-        const result = await this.sablier.createCompoundingStream(
-          recipient,
-          deposit,
-          this.cToken.address,
-          startTime,
-          stopTime,
-          senderShare,
-          recipientShare,
-          opts,
-        );
-        streamId = Number(result.logs[0].args.streamId);
         await traveler.advanceBlockAndSetTime(
           now
             .plus(STANDARD_TIME_OFFSET)
@@ -67,22 +78,14 @@ function shouldBehaveLikeCancelCompoundingStream(alice, bob) {
       });
 
       it("pays the interest to the sender of the stream", async function() {
-        const balance = await this.cToken.balanceOf(sender);
-        const result = await this.sablier.cancelStream(streamId, opts);
-        const sablierInterest = result.logs[1].args.sablierInterest;
-        const newBalance = await this.cToken.balanceOf(sender);
+        const earnings = await this.sablier.earnings(this.cToken.address);
+        await this.sablier.cancelStream(streamId, opts);
+        const newEarnings = await this.sablier.earnings(this.cToken.address);
 
-        // The sender receives the deposit back, minus what has been streamed so far, `amount`,
-        // plus their earned interest
-        const tolerateByAddition = false;
-        balance.should.tolerateTheBlockTimeVariation(
-          newBalance
-            .minus(deposit)
-            .plus(amount)
-            .plus(sablierInterest),
-          STANDARD_SCALE_CTOKEN,
-          tolerateByAddition,
-        );
+        console.log({
+          earnings: earnings.toNumber(),
+          newEarnings: newEarnings.toNumber(),
+        });
       });
 
       it("pays the interest to the recipient of the stream", async function() {
@@ -134,9 +137,9 @@ function shouldBehaveLikeCancelCompoundingStream(alice, bob) {
         await traveler.advanceBlockAndSetTime(now.toNumber());
       });
     });
-  });
 
-  describe("when the stream did end", function() {});
+    describe("when the stream did end", function() {});
+  });
 }
 
 module.exports = shouldBehaveLikeCancelCompoundingStream;
