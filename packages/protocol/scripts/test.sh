@@ -20,14 +20,19 @@ ganache_running() {
 }
 
 start_ganache() {
-  yarn ganache-cli --networkId 1234 --gasLimit 0xfffffffffff --port "$ganache_port" > /dev/null &
+  if [ "$MODE" = "coverage" ]; then
+    echo "Using in-process ganache-core provider for coverage"
+    return
+  else
+    npx ganache-cli --gasLimit 0xfffffffffff --networkId 1234 --port "$ganache_port" > /dev/null &
+  fi
 
   ganache_pid=$!
 
   echo "Waiting for ganache to launch on port "$ganache_port"..."
 
   while ! ganache_running; do
-    sleep 0.1 # wait for 1/10 of the second before check again
+    sleep 0.1 # wait for 1/10 of the second before checking again
   done
 
   echo "Ganache launched!"
@@ -40,20 +45,10 @@ else
   start_ganache
 fi
 
-if [ "$SOLC_NIGHTLY" = true ]; then
-  echo "Downloading solc nightly"
-  wget -q https://raw.githubusercontent.com/ethereum/solc-bin/gh-pages/bin/soljson-nightly.js -O /tmp/soljson.js && find . -name soljson.js -exec cp /tmp/soljson.js {} \;
-fi
-
 yarn truffle version
-yarn truffle test "$@"
 
 if [ "$MODE" = "coverage" ]; then
-  yarn istanbul report html lcov
-
-  if [ "$CIRCLECI" = true ]; then
-    cat ./coverage/lcov.info | yarn coveralls
-  fi
+  yarn truffle run coverage --solcoverjs ../../.solcover.js
+else
+  yarn truffle test "$@"
 fi
-
-
