@@ -1,12 +1,14 @@
 const { devConstants } = require("@sablier/dev-utils");
-const { shouldBehaveLikeSablier } = require("./Sablier.behavior");
+const shouldBehaveLikeSablier = require("./Sablier.behavior");
 
 const CERC20Mock = artifacts.require("./CERC20Mock.sol");
+const CTokenManager = artifacts.require("./CTokenManager.sol");
 const ERC20Mock = artifacts.require("./ERC20Mock.sol");
 const NonStandardERC20 = artifacts.require("./NonStandardERC20.sol");
 const Sablier = artifacts.require("./Sablier.sol");
 
 CERC20Mock.numberFormat = "BigNumber";
+CTokenManager.numberFormat = "BigNumber";
 ERC20Mock.numberFormat = "BigNumber";
 NonStandardERC20.numberFormat = "BigNumber";
 Sablier.numberFormat = "BigNumber";
@@ -27,7 +29,8 @@ contract("Sablier", function sablier([alice, bob, carol, eve]) {
     this.nonStandardERC20Token = await NonStandardERC20.new(opts);
     this.nonStandardERC20Token.nonStandardMint(alice, STANDARD_SALARY.toString(10), opts);
 
-    this.sablier = await Sablier.new(opts);
+    this.cTokenManager = await CTokenManager.new(opts);
+    this.sablier = await Sablier.new(this.cTokenManager.address, opts);
   });
 
   shouldBehaveLikeSablier(alice, bob, carol, eve);
